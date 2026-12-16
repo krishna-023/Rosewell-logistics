@@ -1,8 +1,12 @@
 
-# Rosewell Logistics - Laravel 12 / PHP 8.2
+# =====================================================
+# ROSEWELL LOGISTICS
+# Laravel 12 | PHP 8.2 | Render | PostgreSQL
+# =====================================================
+
 FROM php:8.2-apache-bookworm
 
-# Install system dependencies and required PHP extensions
+# 1. Install system dependencies
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         git \
@@ -33,21 +37,53 @@ RUN apt-get update \
         'max_execution_time=120' \
         'display_errors=Off' \
         'log_errors=On' \
+        'opcache.enable=1' \
+        'opcache.memory_consumption=128' \
+        'opcache.max_accelerated_files=10000' \
+        'opcache.validate_timestamps=0' \
         > "$PHP_INI_DIR/conf.d/rosewell.ini" \
     && rm -rf /var/lib/apt/lists/*
 
-# Verify required PHP extensions
-RUN php -r 'foreach (["bcmath","curl","dom","exif","gd","intl","mbstring","opcache","pdo_pgsql","simplexml","xml","xmlreader","xmlwriter","zip"] as $e) { if (!extension_loaded($e)) { fwrite(STDERR, "Missing PHP extension: $e\n"); exit(1); } }'
+# 2. Verify PHP extensions
+RUN php -r '
+$required = [
+    "bcmath",
+    "curl",
+    "dom",
+    "exif",
+    "gd",
+    "intl",
+    "mbstring",
+    "pdo_pgsql",
+    "simplexml",
+    "xml",
+    "xmlreader",
+    "xmlwriter",
+    "zip"
+];
 
-# Install Composer
+foreach ($required as $extension) {
+    if (!extension_loaded($extension)) {
+        fwrite(STDERR, "Missing PHP extension: ".$extension."\n");
+        exit(1);
+    }
+}
+
+echo "Required PHP extensions verified.\n";
+' \
+&& php -m | grep -qi 'Zend OPcache' \
+&& echo "OPcache verified successfully."
+
+# 3. Install Composer
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
+# 4. Set application directory
 WORKDIR /var/www/html
 
-# Copy Laravel application
+# 5. Copy Laravel project
 COPY . .
 
-# Install production dependencies
+# 6. Install production dependencies
 RUN composer install \
     --no-dev \
     --no-interaction \
@@ -55,25 +91,26 @@ RUN composer install \
     --optimize-autoloader \
     --no-progress
 
-# Prepare Laravel directories and permissions
+# 7. Prepare Laravel directories
 RUN mkdir -p \
-        storage/framework/cache/data \
-        storage/framework/sessions \
-        storage/framework/views \
-        storage/logs \
-        storage/app/google \
-        bootstrap/cache \
+    storage/framework/cache/data \
+    storage/framework/sessions \
+    storage/framework/views \
+    storage/logs \
+    storage/app/google \
+    bootstrap/cache \
     && chown -R www-data:www-data storage bootstrap/cache \
     && chmod -R ug+rwX storage bootstrap/cache
 
-# Apache configuration
+# 8. Configure Apache
 COPY docker/000-default.conf /etc/apache2/sites-available/000-default.conf
 
-# Render startup script
+# 9. Configure Render startup
 COPY docker/render-entrypoint.sh /usr/local/bin/render-entrypoint
 
 RUN chmod +x /usr/local/bin/render-entrypoint
 
+# 10. Render configuration
 ENV APACHE_DOCUMENT_ROOT=/var/www/html/public
 
 EXPOSE 10000
