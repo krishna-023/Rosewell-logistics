@@ -7,6 +7,7 @@ return [
     'url' => env('APP_URL', 'http://localhost'),
     'timezone' => env('APP_TIMEZONE', 'America/Toronto'),
     'locale' => env('APP_LOCALE', 'en'),
+    'asset_url' => env('ASSET_URL'),
     'fallback_locale' => env('APP_FALLBACK_LOCALE', 'en'),
     'faker_locale' => env('APP_FAKER_LOCALE', 'en_CA'),
     'cipher' => 'AES-256-CBC',
