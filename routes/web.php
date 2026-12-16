@@ -48,4 +48,19 @@ Route::middleware('auth')->prefix('dispatch')->name('dispatch.')->group(function
     Route::post('/google/import', [GoogleSheetsController::class, 'import'])->name('google.import');
     Route::post('/google/export', [GoogleSheetsController::class, 'export'])->name('google.export');
     Route::get('/google/open', [GoogleSheetsController::class, 'open'])->name('google.open');
+    
+    // Session check route for debugging session issues
+    Route::get('/__session-check', function (\Illuminate\Http\Request $request) {
+    $counter = (int) $request->session()->get('session_probe', 0) + 1;
+
+    $request->session()->put('session_probe', $counter);
+
+    return response()->json([
+        'session_driver' => config('session.driver'),
+        'session_cookie' => config('session.cookie'),
+        'session_id_present' => filled($request->session()->getId()),
+        'csrf_token_present' => filled($request->session()->token()),
+        'counter' => $counter,
+    ]);
+});
 });
