@@ -2,7 +2,9 @@
 /node_modules
 /public/build
 /public/hot
-/.env
+.env
+.env.*
+!.env.example
 /.phpunit.cache
 /storage/*.key
 /storage/app/google/*.json
