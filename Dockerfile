@@ -6,11 +6,18 @@
 
 FROM php:8.2-apache-bookworm
 
-# 1. Install system dependencies
+# Environment configuration
+ENV APACHE_DOCUMENT_ROOT=/var/www/html/public
+ENV COMPOSER_ALLOW_SUPERUSER=1
+
+WORKDIR /var/www/html
+
+# 1. Install system dependencies and PHP extensions
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         git \
         unzip \
+        libcurl4-openssl-dev \
         libfreetype6-dev \
         libjpeg62-turbo-dev \
         libpng-dev \
@@ -21,11 +28,13 @@ RUN apt-get update \
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
     && docker-php-ext-install -j2 \
         bcmath \
+        curl \
         exif \
         gd \
         intl \
         mbstring \
         opcache \
+        pcntl \
         pdo_pgsql \
         zip \
     && a2enmod rewrite headers \
@@ -44,46 +53,18 @@ RUN apt-get update \
         > "$PHP_INI_DIR/conf.d/rosewell.ini" \
     && rm -rf /var/lib/apt/lists/*
 
-# 2. Verify PHP extensions
-RUN php -r '
-$required = [
-    "bcmath",
-    "curl",
-    "dom",
-    "exif",
-    "gd",
-    "intl",
-    "mbstring",
-    "pdo_pgsql",
-    "simplexml",
-    "xml",
-    "xmlreader",
-    "xmlwriter",
-    "zip"
-];
-
-foreach ($required as $extension) {
-    if (!extension_loaded($extension)) {
-        fwrite(STDERR, "Missing PHP extension: ".$extension."\n");
-        exit(1);
-    }
-}
-
-echo "Required PHP extensions verified.\n";
-' \
-&& php -m | grep -qi 'Zend OPcache' \
-&& echo "OPcache verified successfully."
+# 2. Verify required extensions
+RUN php -r 'foreach (["bcmath","curl","dom","exif","gd","intl","mbstring","pdo_pgsql","simplexml","xml","xmlreader","xmlwriter","zip"] as $e) { if (!extension_loaded($e)) { fwrite(STDERR, "Missing PHP extension: ".$e.PHP_EOL); exit(1); } }' \
+    && php -m | grep -qi 'Zend OPcache' \
+    && echo "All required PHP extensions verified successfully."
 
 # 3. Install Composer
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
-# 4. Set application directory
-WORKDIR /var/www/html
-
-# 5. Copy Laravel project
+# 4. Copy Laravel application
 COPY . .
 
-# 6. Install production dependencies
+# 5. Install production Composer dependencies
 RUN composer install \
     --no-dev \
     --no-interaction \
@@ -91,28 +72,29 @@ RUN composer install \
     --optimize-autoloader \
     --no-progress
 
-# 7. Prepare Laravel directories
+# 6. Create Laravel storage directories
 RUN mkdir -p \
-    storage/framework/cache/data \
-    storage/framework/sessions \
-    storage/framework/views \
-    storage/logs \
-    storage/app/google \
-    bootstrap/cache \
+        storage/framework/cache/data \
+        storage/framework/sessions \
+        storage/framework/views \
+        storage/logs \
+        storage/app/google \
+        bootstrap/cache \
     && chown -R www-data:www-data storage bootstrap/cache \
     && chmod -R ug+rwX storage bootstrap/cache
 
-# 8. Configure Apache
-COPY docker/000-default.conf /etc/apache2/sites-available/000-default.conf
+# 7. Apache configuration
+COPY docker/000-default.conf \
+    /etc/apache2/sites-available/000-default.conf
 
-# 9. Configure Render startup
-COPY docker/render-entrypoint.sh /usr/local/bin/render-entrypoint
+# 8. Render startup script
+COPY docker/render-entrypoint.sh \
+    /usr/local/bin/render-entrypoint
 
 RUN chmod +x /usr/local/bin/render-entrypoint
 
-# 10. Render configuration
-ENV APACHE_DOCUMENT_ROOT=/var/www/html/public
-
+# 9. Render port
 EXPOSE 10000
 
+# 10. Start Laravel application
 CMD ["/usr/local/bin/render-entrypoint"]
