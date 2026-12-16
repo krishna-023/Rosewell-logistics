@@ -9,6 +9,11 @@ sed -i "s/^Listen 80$/Listen ${PORT}/" /etc/apache2/ports.conf
 sed -i "s/<VirtualHost \*:80>/<VirtualHost *:${PORT}>/" /etc/apache2/sites-available/000-default.conf
 
 cd /var/www/html
+# Clear Laravel cached configuration and routes
+php artisan config:clear
+php artisan route:clear
+
+echo "Laravel configuration and routes cleared."
 
 # Create Laravel storage directories
 mkdir -p \
